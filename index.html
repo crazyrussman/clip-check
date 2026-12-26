@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>Проверка буфера обмена</title>
+<style>
+:root { color-scheme: light dark; --line: #8886; --go: #0a62d0; }
+body { font: 17px/1.45 system-ui, sans-serif; max-width: 36rem; margin: 0 auto; padding: 1rem 1rem 4rem; }
+h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+section { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+section[hidden] { display: none; }
+button { font: inherit; min-height: 48px; padding: .5rem 1rem; margin: .25rem .4rem .25rem 0; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+button.go { background: var(--go); border-color: var(--go); color: #fff; font-weight: 600; width: 100%; margin: .5rem 0; }
+button[aria-pressed=true] { outline: 3px solid var(--go); }
+button:disabled { opacity: .5; }
+.say { font-weight: 600; min-height: 1.5em; } .ask { margin: .75rem 0 .25rem; }
+#sum { font: 15px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; border: 2px solid var(--go); border-radius: 10px; padding: .75rem; }
+</style>
+</head>
+<body>
+<h1>Проверка буфера обмена</h1>
+<p>Откройте страницу в Safari. Рядом откройте пустую заметку: в неё вы будете вставлять. Копируется только слово «МЕТКА». Страница ничего не отправляет и не сохраняет.</p>
+<section id="s0"><h2>Какое это устройство?</h2><div data-key="device"><button data-v="Mac">Mac</button><button data-v="iPhone">iPhone</button></div></section>
+
+<section id="s1" hidden><h2>1. Копирование</h2>
+<button class="go" id="b1">Скопировать</button><p class="say" id="t1" role="status"></p>
+<div id="q1" hidden><p class="ask">Вставьте в заметку. Что вставилось?</p><div data-key="paste1"><button data-v="метка">Слово МЕТКА</button><button data-v="другое">Ничего или другое</button></div></div></section>
+
+<section id="s2" hidden><h2>2. Очистка сама, через 30 секунд</h2>
+<p>Нажмите кнопку и не уходите со страницы, пока идёт отсчёт. Экран не выключайте. Если появится маленькая надпись «Вставить», не нажимайте её, но запомните.</p>
+<button class="go" id="b2">Скопировать и ждать</button><p class="say" id="t2" role="status"></p>
+<div id="q2" hidden><p class="ask">Появлялась надпись «Вставить»?</p><div data-key="popup"><button data-v="да">Да</button><button data-v="нет">Нет</button></div>
+<p class="ask">Вставьте в пустую строку заметки. Что вставилось?</p><div data-key="paste2"><button data-v="пусто">Ничего</button><button data-v="метка">Слово МЕТКА</button><button data-v="другое">Другое</button></div></div></section>
+
+<section id="s3" hidden><h2>3. Очистка кнопкой</h2>
+<button class="go" id="b3">Сначала скопировать</button><button class="go" id="b4" disabled>Очистить</button><p class="say" id="t3" role="status"></p>
+<div id="q3" hidden><p class="ask">Вставьте в пустую строку заметки. Что вставилось?</p><div data-key="paste3"><button data-v="пусто">Ничего</button><button data-v="метка">Слово МЕТКА</button><button data-v="другое">Другое</button></div></div></section>
+
+<section id="s4" hidden><h2>Готово</h2><p>Сфотографируйте эту рамку или перепишите её. Больше ничего делать не нужно.</p><div id="sum"></div></section>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id), r = {}, MARK = 'МЕТКА';
+const show = id => { $(id).hidden = false; $(id).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+const why = e => (e && e.name) || 'ошибка';
+const wait = ms => new Promise(done => setTimeout(done, ms));
+// Same order as a site that asks its server for the value first and writes to the clipboard after the answer.
+const server = async () => { await fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }); await wait(300); return MARK; };
+async function copy() {
+    if (!navigator.clipboard) return 'нет доступа';
+    try { await navigator.clipboard.writeText(await server()); return 'да'; } catch (e) { return 'нет ' + why(e); }
+}
+// The other allowed way: start the write during the tap and give the text later.
+async function copyPromise() {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': server().then(t => new Blob([t], { type: 'text/plain' })) })]); return 'да'; }
+    catch (e) { return 'нет ' + why(e); }
+}
+const copyAny = () => r.second ? copyPromise() : copy();
+$('b1').onclick = async () => {
+    $('b1').disabled = true; $('t1').textContent = 'Копируем…';
+    if (!r.copy) {
+        r.copy = await copy();
+        if (r.copy !== 'да') { $('t1').textContent = 'Не получилось. Нажмите ещё раз: проверим второй способ.'; $('b1').disabled = false; return; }
+    } else if (r.copy !== 'да') { r.second = await copyPromise(); }
+    else { r.copy = await copy(); }
+    $('t1').textContent = (r.second || r.copy) === 'да' ? 'Скопировано.' : 'Safari не дал скопировать.';
+    $('b1').disabled = false; show('q1');
+};
+$('b2').onclick = async () => {
+    $('b2').disabled = true; $('q2').hidden = true; $('t2').textContent = 'Копируем…';
+    r.copy2 = await copyAny();
+    if (r.copy2 !== 'да') { $('t2').textContent = 'Safari не дал скопировать.'; r.read = r.auto = 'не проверено'; $('b2').disabled = false; show('q2'); return; }
+    let left = false; const gone = () => { if (document.hidden) left = true; };
+    document.addEventListener('visibilitychange', gone);
+    const end = Date.now() + 30000;
+    while (Date.now() < end) { $('t2').textContent = 'Скопировано. Ждите ' + Math.ceil((end - Date.now()) / 1000) + ' с'; await wait(250); }
+    document.removeEventListener('visibilitychange', gone);
+    if (left || document.hidden) { $('t2').textContent = 'Вы уходили со страницы. Нажмите кнопку ещё раз.'; $('b2').disabled = false; return; }
+    $('t2').textContent = 'Очищаем…';
+    r.read = await Promise.race([
+        navigator.clipboard.readText().then(t => t === MARK ? 'да' : 'другой текст', e => 'нет ' + why(e)),
+        wait(3000).then(() => 'нет ответа'),
+    ]);
+    try { await navigator.clipboard.writeText(''); r.auto = 'да'; } catch (e) { r.auto = 'нет ' + why(e); }
+    $('t2').textContent = 'Проверка закончена.'; $('b2').disabled = false; show('q2');
+};
+$('b3').onclick = async () => {
+    $('b3').disabled = true; $('t3').textContent = 'Копируем…';
+    r.copy3 = await copyAny();
+    $('t3').textContent = r.copy3 === 'да' ? 'Скопировано. Теперь нажмите «Очистить».' : 'Safari не дал скопировать. Всё равно нажмите «Очистить».';
+    $('b3').disabled = false; $('b4').disabled = false;
+};
+$('b4').onclick = async () => {
+    try { await navigator.clipboard.writeText(''); r.tap = 'да'; } catch (e) { r.tap = 'нет ' + why(e); }
+    $('t3').textContent = 'Нажатие принято.'; show('q3');
+};
+const next = { device: 's1', paste1: 's2', paste3: 's4' };
+function sum() {
+    const u = navigator.userAgent, v = (u.match(/Version\/([\d.]+)/) || [])[1] || '?', os = (u.match(/OS ([\d_]+) like/) || [])[1];
+    $('sum').textContent = [
+        r.device + (os ? ', iOS ' + os.replaceAll('_', '.') : '') + ', Safari ' + v + (/(CriOS|FxiOS|Chrome|Firefox|EdgiOS)/.test(u) ? ' — ЭТО НЕ SAFARI' : ''),
+        '1. копия: ' + r.copy + (r.second ? ', второй способ: ' + r.second : '') + ', вставилось: ' + r.paste1,
+        '2. копия: ' + r.copy2 + ', чтение: ' + r.read + ', запись: ' + r.auto + ', надпись: ' + r.popup + ', вставилось: ' + r.paste2,
+        '3. копия: ' + r.copy3 + ', кнопка: ' + r.tap + ', вставилось: ' + r.paste3].join('\n');
+}
+document.querySelectorAll('[data-key]').forEach(box => box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    r[box.dataset.key] = b.dataset.v;
+    box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    if (next[box.dataset.key]) show(next[box.dataset.key]);
+    if (r.popup && r.paste2) show('s3');
+    if (r.paste3) sum();
+}));
+</script>
+</body>
+</html>
